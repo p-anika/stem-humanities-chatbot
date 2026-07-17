@@ -1,0 +1,202 @@
+import gradio as gr
+import calendar
+
+# ==========================================================
+# GLOBAL STATE AND DATA STORAGE
+# ==========================================================
+
+# To-Do List Data
+tasks = []
+
+# Calendar Data
+events = {}
+calendar_state = {
+    "year": 2026,
+    "month": 1,
+    "day": None
+}
+
+# ==========================================================
+# NAVIGATION FUNCTIONS
+# ==========================================================
+
+def show_stem_page():
+    return (
+        gr.update(visible=True),    # STEM page
+        gr.update(visible=False),   # Humanities page
+        gr.update(visible=False),   # To-Do page
+        gr.update(visible=False)    # Calendar page
+    )
+
+def show_humanities_page():
+    return (
+        gr.update(visible=False),
+        gr.update(visible=True),
+        gr.update(visible=False),
+        gr.update(visible=False)
+    )
+
+def show_todo_page():
+    return (
+        gr.update(visible=False),
+        gr.update(visible=False),
+        gr.update(visible=True),
+        gr.update(visible=False)
+    )
+
+def show_calendar_page():
+    return (
+        gr.update(visible=False),
+        gr.update(visible=False),
+        gr.update(visible=False),
+        gr.update(visible=True)
+    )
+
+# ==========================================================
+# TO-DO LIST FUNCTIONS
+# ==========================================================
+
+def add_task(task):
+    """Add a new task."""
+    if task.strip():
+        tasks.append({"task": task.strip(), "done": False})
+    choices = [(f"{'✅' if t['done'] else '⬜'} {t['task']}", i) for i, t in enumerate(tasks)]
+    return "", gr.CheckboxGroup(choices=choices, value=[])
+
+def update_completed(selected):
+    """Update completed tasks."""
+    for i, task in enumerate(tasks):
+        task["done"] = i in selected
+    choices = [(f"{'✅' if t['done'] else '⬜'} {t['task']}", i) for i, t in enumerate(tasks)]
+    values = [i for i, t in enumerate(tasks) if t["done"]]
+    return gr.CheckboxGroup(choices=choices, value=values)
+
+def refresh_tasks():
+    """Remove completed tasks."""
+    global tasks
+    tasks = [t for t in tasks if not t["done"]]
+    choices = [(f"{'✅' if t['done'] else '⬜'} {t['task']}", i) for i, t in enumerate(tasks)]
+    values = [i for i, t in enumerate(tasks) if t["done"]]
+    return gr.CheckboxGroup(choices=choices, value=values)
+
+# ==========================================================
+# CALENDAR FUNCTIONS
+# ==========================================================
+
+def render_calendar():
+    y, m = calendar_state["year"], calendar_state["month"]
+    cal = calendar.monthcalendar(y, m)
+    md = f"## {calendar.month_name[m]} {y}\n\n|Mon|Tue|Wed|Thu|Fri|Sat|Sun|\n|---|---|---|---|---|---|---|\n"
+    for week in cal:
+        cells = []
+        for d in week:
+            if d == 0:
+                cells.append(" ")
+            else:
+                key = f"{y}-{m:02}-{d:02}"
+                txt = str(d)
+                if key in events:
+                    txt = f"**{d}**<br>{events[key]['event']}"
+                cells.append(txt)
+        md += "|" + "|".join(cells) + "|\n"
+    return md
+
+def previous_month():
+    if calendar_state["month"] > 1:
+        calendar_state["month"] -= 1
+    else:
+        calendar_state["month"] = 12
+        calendar_state["year"] -= 1
+    return render_calendar()
+
+def next_month():
+    if calendar_state["month"] < 12:
+        calendar_state["month"] += 1
+    else:
+        calendar_state["month"] = 1
+        calendar_state["year"] += 1
+    return render_calendar()
+
+def select_day(day):
+    if day is None or day == '':
+        return "No day selected", "", "Blue"
+    calendar_state["day"] = int(day)
+    key = f"{calendar_state['year']}-{calendar_state['month']:02}-{calendar_state['day']:02}"
+    e = events.get(key, {"event": "", "color": "Blue"})
+    return key, e["event"], e["color"]
+
+def save_event(event_name, color):
+    if calendar_state["day"] is None:
+        return render_calendar(), "Choose a day first."
+    key = f"{calendar_state['year']}-{calendar_state['month']:02}-{calendar_state['day']:02}"
+    events[key] = {"event": event_name, "color": color}
+    return render_calendar(), f"✅ Saved '{event_name}' on {key}"
+
+# ==========================================================
+# GRADIO INTERFACE
+# ==========================================================
+
+with gr.Blocks(theme=gr.themes.Soft(), title="Dreamy Study Planner") as demo:
+    gr.Markdown("# 🌸Shedulist")
+
+    # --- Navigation --- #
+    with gr.Row():
+        stem_nav_btn = gr.Button("🧮 STEM Chatbot")
+        humanities_nav_btn = gr.Button("📚 Humanities Chatbot")
+        todo_nav_btn = gr.Button("✅ To-Do List")
+        calendar_nav_btn = gr.Button("📅 Calendar")
+
+    gr.Markdown("--- ")
+
+    # STEM PAGE
+    with gr.Column(visible=True) as stem_page:
+        gr.Markdown("## 🧮 STEM Chatbot")
+
+    # HUMANITIES PAGE
+    with gr.Column(visible=False) as humanities_page:
+        gr.Markdown("## 📚 Humanities Chatbot")
+
+    # TO-DO LIST PAGE
+    with gr.Column(visible=False) as todo_page:
+        gr.Markdown("## 📝 To-Do List")
+        with gr.Row():
+            task_input = gr.Textbox(placeholder="Enter a task...", label="New Task")
+            add_btn = gr.Button("➕ Add Task")
+        todo_list = gr.CheckboxGroup(choices=[], value=[], label="Your Tasks")
+        refresh_btn = gr.Button("🔄 Refresh (Remove Completed)")
+
+    # CALENDAR PAGE
+    with gr.Column(visible=False) as calendar_page:
+        gr.Markdown("## 📅 Calendar")
+        calendar_display = gr.Markdown(render_calendar())
+
+        with gr.Row():
+            previous_button = gr.Button("⬅ Previous Month")
+            next_button = gr.Button("Next Month ➡")
+
+        day_dropdown = gr.Dropdown(choices=[str(i) for i in range(1, 32)], label="Choose a Day", value=None)
+        selected_date = gr.Textbox(label="Selected Date", interactive=False)
+        event_box = gr.Textbox(label="Event")
+        color_box = gr.Dropdown(["Blue", "Green", "Pink", "Purple", "Yellow"], value="Blue", label="Highlight Color")
+
+        with gr.Row():
+            select_day_button = gr.Button("Select Day")
+            save_event_button = gr.Button("Save Event")
+        calendar_status = gr.Markdown()
+
+    # EVENT HANDLERS
+    stem_nav_btn.click(show_stem_page, outputs=[stem_page, humanities_page, todo_page, calendar_page])
+    humanities_nav_btn.click(show_humanities_page, outputs=[stem_page, humanities_page, todo_page, calendar_page])
+    todo_nav_btn.click(show_todo_page, outputs=[stem_page, humanities_page, todo_page, calendar_page])
+    calendar_nav_btn.click(show_calendar_page, outputs=[stem_page, humanities_page, todo_page, calendar_page])
+
+    add_btn.click(fn=add_task, inputs=task_input, outputs=[task_input, todo_list])
+    todo_list.change(fn=update_completed, inputs=todo_list, outputs=todo_list)
+    refresh_btn.click(fn=refresh_tasks, inputs=None, outputs=todo_list)
+
+    previous_button.click(previous_month, outputs=calendar_display)
+    next_button.click(next_month, outputs=calendar_display)
+    select_day_button.click(select_day, inputs=day_dropdown, outputs=[selected_date, event_box, color_box])
+    save_event_button.click(save_event, inputs=[event_box, color_box], outputs=[calendar_display, calendar_status])
+
+demo.launch()

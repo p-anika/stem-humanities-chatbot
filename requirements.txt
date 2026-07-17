@@ -1,0 +1,7 @@
+gradio
+huggingface_hub
+transformers
+sentence-transformers
+torch
+numpy
+datasets
